@@ -633,6 +633,7 @@ function initWall() {
       call(S.wall, "onLongPress", onWallLongPress);
       camRestore();
       camSaverStart();
+      layoutBarInit();
       show(D.wall, true);
       show(D.grid, false);
       return;
@@ -643,6 +644,61 @@ function initWall() {
   S.wallMode = "grid";
   show(D.wall, false);
   show(D.grid, true);
+}
+
+/* ---- view switcher (WALL / HERO / SPIRAL / CATALOG) ------------------------------
+   The canvas draws its own pill row in the bottom chrome band, but on desktop the
+   honest-ledger dock sits on top of it and on phones the chrome is OFF entirely —
+   so the views could not be switched at all. This is a real DOM control over the
+   stage (always reachable, 40px touch targets), synced both ways with the engine,
+   and the pick is remembered per device. */
+var LAYOUT_KEY = "hp.wall.layout";
+var LAYOUT_LABELS = { wall: "Wall", hero: "Hero", spiral: "Spiral", catalogRows: "Catalog" };
+function layoutBarInit() {
+  if (!S.wall || !D.wall || document.getElementById("layoutbar")) return;
+  var stage = D.wall.parentElement;
+  if (!stage) return;
+  var bar = el("div", "layoutbar");
+  bar.id = "layoutbar";
+  bar.setAttribute("role", "tablist");
+  bar.setAttribute("aria-label", "View");
+  var names = Object.keys(LAYOUT_LABELS);
+  var btns = {};
+  var sync = function (name) {
+    names.forEach(function (n) {
+      var on = n === name;
+      btns[n].className = "lb-btn" + (on ? " on" : "");
+      btns[n].setAttribute("aria-selected", String(on));
+    });
+  };
+  names.forEach(function (n) {
+    var b = el("button", "lb-btn", LAYOUT_LABELS[n]);
+    b.type = "button";
+    b.setAttribute("role", "tab");
+    b.setAttribute("data-layout", n);
+    b.addEventListener("click", function (e) {
+      e.stopPropagation();
+      try { S.wall.layout(n); } catch (err) {}
+      sync(n);
+      try { localStorage.setItem(LAYOUT_KEY, n); } catch (err) {}
+    });
+    btns[n] = b;
+    bar.appendChild(b);
+  });
+  /* keep the bar honest when the layout changes from the keyboard (W/H/S/C)
+     or the canvas's own pills */
+  call(S.wall, "onLayout", function (st) {
+    if (!st || !btns[st.name]) return;
+    sync(st.name);
+    try { localStorage.setItem(LAYOUT_KEY, st.name); } catch (err) {}
+  });
+  stage.appendChild(bar);
+  var saved = "";
+  try { saved = localStorage.getItem(LAYOUT_KEY) || ""; } catch (e) {}
+  if (saved && btns[saved] && saved !== "wall") { try { S.wall.layout(saved); } catch (e) {} }
+  var curName = "wall";
+  try { curName = S.wall.layout() || "wall"; } catch (e) {}
+  sync(btns[curName] ? curName : "wall");
 }
 
 function onWallSelect(a) {

@@ -455,8 +455,21 @@ function layoutSpiral(items, config, viewport) {
     bounds: { minX: -maxR, maxX: maxR, minY: -maxR * 0.6, maxY: maxR * 0.6 },
     camera: { x: 0, y: 0, zoom: 1 },
     pageStep: PITCH_X, pageUnit: PITCH_X,
-    flags: { dimOnSelect: true, selectRelayouts: false, pageSelect: false, springCenter: true }
+    /* focusScale: the "hill" follows the GAZE, not the world origin — the tiles
+       nearest the centre of the current view are the biggest and sit in front,
+       re-proportioned live as the camera pans (see focusHill() in step()). */
+    flags: { dimOnSelect: true, selectRelayouts: false, pageSelect: false, springCenter: true, focusScale: true }
   };
+}
+
+/* Gaze hill for focusScale layouts: tile size/depth as a function of its world
+   distance from the camera centre. d is measured in pitch units with y stretched
+   (the spiral is squashed vertically), so the hill is round on screen. */
+function focusHill(dx, dy, pitch) {
+  var d = Math.sqrt(dx * dx + dy * dy * 1.6) / pitch;
+  var s = 1.22 - 0.30 * d + 0.028 * d * d;      /* smooth falloff, flattens far out */
+  if (d > 5) s = 0.52;
+  return { scale: clamp(s, 0.5, 1.22), z: Math.min(520, d * 70) };
 }
 
 /* Stremio/Netflix home shape: one horizontal row per group, stacked.
@@ -1162,6 +1175,22 @@ function WallView(canvas, opts) {
         if (Math.abs(cy - cam.y) < 0.2) cam.y = cy;
         camVel.x = camVel.y = 0;
         active = true;
+      }
+    }
+
+    /* ---- gaze hill (focusScale layouts): re-target size + depth around the
+       CURRENT view centre every frame the camera moves, so whatever you look at
+       grows and comes forward and the far side recedes. ---- */
+    if (cur && cur.flags.focusScale) {
+      var fdim = cur.flags.dimOnSelect && selected != null;
+      for (var fi = 0; fi < tiles.length; fi++) {
+        var ft = tiles[fi], fg = cur.targets[fi];
+        if (!fg) continue;
+        var fh = focusHill(fg.x - cam.x, fg.y - cam.y, PITCH_X);
+        var want = fh.scale * (1 + ft.hover * 0.03);
+        if (Math.abs(ft.tscale - want) > 0.001) { ft.tscale = want; active = true; }
+        if (Math.abs(ft.tz - fh.z) > 0.25) { ft.tz = fh.z; active = true; }
+        ft.talpha = fg.alpha * (fdim && fi !== selected ? 0.35 : 1);
       }
     }
 
