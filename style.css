@@ -1258,6 +1258,11 @@ img.d-poster.loaded { opacity: 1; }
   .search-wrap:has(#search-input:not(:placeholder-shown)) .search-icon { left: 21px; top: 50%; transform: translateY(-50%); }
   .search-wrap:has(#search-input:not(:placeholder-shown)) #search-input { padding: 0 42px 0 34px; }
   .search-wrap:has(#search-input:not(:placeholder-shown)) .search-clear { right: 18px; top: 50%; transform: translateY(-50%); }
+  /* the net pill lives in the topbar row (js/netmon.js) — when the search field expands over
+     the bar it must go too, or it paints over the typed query. Separate rules: no :has() →
+     only the focus case is lost, never both. !important beats netmon's inline display. */
+  #topbar:focus-within #hp-net { display: none !important; }
+  #topbar:has(#search-input:not(:placeholder-shown)) #hp-net { display: none !important; }
 
   .d-actions .btn { flex: 1 1 auto; }
   .empty { padding: 24px 16px; }
@@ -1321,7 +1326,7 @@ img.d-poster.loaded { opacity: 1; }
   .enginestat, .betastat { height: 40px; min-width: 40px; justify-content: center; }
   #d-streams-reload, #d-ext, .hint .linkish { min-height: 44px; display: inline-flex; align-items: center; }
   #d-streams-reload { padding: 0 8px; margin-right: -8px; }
-  .qpill { min-height: 40px; padding-left: 12px !important; padding-right: 12px !important; }
+  .qpill { min-height: 40px; min-width: 44px; justify-content: center; padding-left: 12px !important; padding-right: 12px !important; }
   .ordbtn { width: 44px; height: 40px; }
   .search-clear { width: 40px; height: 40px; right: 2px; }
   .toast .toast-x { padding: 8px 10px; margin: -8px -6px -8px auto; }
