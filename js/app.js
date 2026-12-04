@@ -33,6 +33,7 @@ var PREVIEW_TTL      = 12000;/* re-resolve a live token this often (resolver gra
                                 but tokens are single-shot — keep well under it) */
 var RESOLVER_BASE    = "http://127.0.0.1:11471";  /* hp-resolver service (optional) */
 var CB_LOCAL_OPTIN   = "hp.cb.localResolver";     /* https: may this page reach the local resolver? */
+var CB_EMBED_WAIT    = 2500;  /* ms a cam preview waits for an in-page HLS master before CB's own embed player */
 var CB_CLICK_WAIT    = 6000;  /* ms a cam click waits for a minted master before CB's embed player */
 
 /* ----------------------------------------------------------------- state */
@@ -754,6 +755,11 @@ function onWallExpand(a) {
       Player.expand({ key: tKey, stream: { url: res.url, live: res.live, hls: res.hls },
                       live: res.live, poster: res.poster || "", title: res.title || "",
                       onWatch: function (t) { watchResolved(res, t, it); } });
+    } else if (res && res.embedUrl) {
+      /* no in-page master: the glance hosts CB's FULL embed — its 🔊 is one click away */
+      Player.expand({ key: tKey, stream: { embedUrl: res.embedUrl, embedFull: res.embedFull, live: true },
+                      live: true, poster: res.poster || "", title: res.title || "",
+                      onWatch: function () { watchEmbed(it); } });
     } else if (window.Player.previewHas && Player.previewHas(tKey)) {
       Player.expand({ key: tKey, live: true, onWatch: function (t) { watchResolved({ url: t.url, hls: true, live: true, meta: addonMeta(it, it.meta) }, t, it); } });
     } else if (id) { location.hash = "#detail/" + enc(type) + "/" + enc(id); }
@@ -1148,7 +1154,22 @@ function resolveViaResolver(item) {
 }
 /* CB's own embeddable player (no X-Frame-Options / frame-ancestors on /embed/ —
    verified 2026-09-30, renders live video framed on https://iris.akeyo.io). */
-function cbEmbedUrl(room) { return "https://chaturbate.com/embed/" + enc(room) + "/?bgcolor=black"; }
+/* videoOnly = CB's chrome-less mode (embed_video_only=1: just the live picture, no chat/
+   tip bar/controls) — the right size for a tile preview. The full embed carries CB's own
+   volume control, so the glance/fullscreen tiers use it: one click there = sound, and CB
+   remembers the unmute for every later embed on this site (verified 2026-12-04). */
+function cbEmbedUrl(room, videoOnly) {
+  return "https://chaturbate.com/embed/" + enc(room) + "/?" + (videoOnly ? "embed_video_only=1&" : "") + "bgcolor=black";
+}
+/* The browser-only cam result: CB's own player, framed in OUR tile/glance/player. Needs no
+   resolver, runner or addon — it plays from the viewer's browser and IP, video + audio. */
+function cbEmbedRes(item) {
+  var room = cbRoom(item), m = item && item.meta;
+  if (!room) return null;
+  return { embedUrl: cbEmbedUrl(room, true), embedFull: cbEmbedUrl(room), live: true, hls: false,
+           poster: liveThumbOf(item) || "https://thumb.live.mmcdn.com/riw/" + enc(room) + ".jpg",
+           title: (m && (m.name || m.title)) || room, source: "embed", meta: addonMeta(item, m) };
+}
 function watchEmbed(item) {
   var room = cbRoom(item);
   if (!room || !window.Player) return false;
@@ -1200,7 +1221,22 @@ function addonMeta(item, m) {
 
 /* Resolve a previewable stream for an item: registry url (instant) ->
    resolver fresh HLS (live cams) -> addon HLS/direct -> null (external-only). */
+/* LIVE CAMS: an in-page HLS master (resolver / addon — our own player, hls.js, audio
+   rendition bound) wins when it lands within CB_EMBED_WAIT; otherwise CB's own embed
+   player takes the tile. For a plain visitor (no local resolver, no runner opt-in) the
+   addon's stream route is the only HLS source and it has been hanging for every room
+   (seen live 2026-12-04: no answer in 40s) — that is what left hover blank and a tap
+   bouncing to the detail page. Only a definitive "not public" answer yields null. */
 function resolvePreview(item) {
+  if (!cbRoom(item) || (item.meta && item.meta.hpUrl)) return resolveHlsPreview(item);
+  var hls = resolveHlsPreview(item)["catch"](function () { return null; });
+  var slow = new Promise(function (r) { setTimeout(function () { r("slow"); }, CB_EMBED_WAIT); });
+  return Promise.race([hls, slow]).then(function (res) {
+    if (res && res !== "slow" && res.url) return res;
+    return cbDefinitive(cbRoom(item)) ? null : cbEmbedRes(item);
+  });
+}
+function resolveHlsPreview(item) {
   var m = item && item.meta;
   if (m && m.hpUrl) {
     return Promise.resolve({
@@ -1333,7 +1369,7 @@ function startPreviewFor(item, idx, token) {
   }
   resolvePreviewCached(item).then(function (res) {
     if (token !== PVM.token || PVM.hoverIdx !== idx) return;   /* moved away mid-resolve */
-    if (!res || !res.url) return;                              /* external-only: leave tile as-is */
+    if (!res || !(res.url || res.embedUrl)) return;            /* external-only: leave tile as-is */
     if (!window.Player || typeof window.Player.preview !== "function") return;
     var r2 = tileRect(idx) || rect;
     PVM.pool.set(item.id, { idx: idx });
@@ -1341,9 +1377,9 @@ function startPreviewFor(item, idx, token) {
     pinStart();
     window.Player.preview({
       key: item.id,
-      stream: { url: res.url, live: res.live, hls: res.hls },
+      stream: { url: res.url || "", live: res.live, hls: res.hls, embedUrl: res.embedUrl, embedFull: res.embedFull },
       rect: r2, poster: res.poster || "", live: res.live, title: res.title,
-      reResolve: cbRoom(item) ? function () { LIVE_RESOLVE.delete(txt(item.mid || (item.meta && item.meta.id) || item.id)); return resolvePreview(item); } : null,
+      reResolve: (cbRoom(item) && res.url) ? function () { LIVE_RESOLVE.delete(txt(item.mid || (item.meta && item.meta.id) || item.id)); return resolveHlsPreview(item); } : null,
       onWatch: function (t) { watchResolved(res, t, item); }   /* t = the preview's live media, adopted */
     });
     reconcilePool();   /* the Player may have evicted the oldest tile — drop it here too */
@@ -1359,11 +1395,12 @@ function reconcilePool() {
 }
 function watchResolved(res, adopt, item) {
   if (!res || !window.Player) return;
+  if (!res.url && res.embedUrl) { watchEmbed(item); return; }   /* CB's own player, full tier */
   bindPlayerClose();
   /* live cam: the player may ask for a FRESH master if the single-use token dies */
   var reResolve = (item && cbRoom(item)) ? function () {
     LIVE_RESOLVE.delete(txt(item.mid || (item.meta && item.meta.id) || item.id));
-    return resolvePreview(item);
+    return resolveHlsPreview(item)   /* a token re-mint is HLS-only — never the embed */;
   } : null;
   window.Player.play({ stream: { url: res.url, hls: res.hls, live: res.live }, meta: res.meta, adopt: adopt || null,
                        reResolve: reResolve });

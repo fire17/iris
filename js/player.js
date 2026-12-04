@@ -348,6 +348,13 @@
     '.plr-pv-wrap.plr-pv-glance{pointer-events:auto;touch-action:none;box-shadow:0 30px 80px rgba(0,0,0,.7),0 0 0 1px rgba(var(--accRGB),.4)}',
     '.plr-pv-wrap video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;display:block}',
     '.plr-pv-wrap.plr-pv-glance video{object-fit:contain}',
+    /* a live cam with no in-page master: the site's OWN player framed in the tile. The
+       preview wrap is pointer-events:none (inherited) so the wall keeps its hover; the
+       glance wrap is interactive, so the frame's own 🔊 works there. */
+    '.plr-pv-embed{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;display:block}',
+    '.plr-pv-wrap.plr-pv-embedded .plr-pv-hint{bottom:auto;top:9px;left:auto;right:10px}',
+    /* the faded poster/spinner still sit OVER the frame — let clicks reach the site's 🔊 */
+    '.plr-pv-wrap.plr-pv-embedded .plr-pv-poster,.plr-pv-wrap.plr-pv-embedded .plr-pv-spin{pointer-events:none}',
     '.plr-pv-poster{position:absolute;inset:0;background:#0a0c0f center/cover no-repeat;transition:opacity .3s var(--e4);opacity:1}',
     '.plr-pv-wrap.plr-pv-playing .plr-pv-poster{opacity:0}',
     '.plr-pv-spin{position:absolute;top:50%;left:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;',
@@ -3090,6 +3097,14 @@
      the feed keeps streaming, nothing is refetched. The entry husk is retired
      immediately; destroyEntry can no longer touch the extracted media. */
   function extractTransfer(p) {
+    /* a framed site player can't be moved between tiers (re-parenting an iframe reloads
+       it) — retire it so it never keeps playing under the tier that replaces it */
+    if (p && !p.destroyed && p.embed) {
+      var k0 = POOL.indexOf(p); if (k0 >= 0) POOL.splice(k0, 1);
+      if (GL === p) GL = null;
+      destroyEntry(p);
+      return null;
+    }
     if (!p || p.destroyed || !p.video) return null;
     var t = { video: p.video, hls: p.hls, url: (p.stream && p.stream.url) || '',
               audible: !p.video.muted && p.video.volume > 0 };   /* the user's 🔊 choice travels with the media */
@@ -3118,6 +3133,11 @@
     if (p.keyH) { try { document.removeEventListener('keydown', p.keyH, true); } catch (e) {} }
     if (p.detachTier) { try { p.detachTier(); } catch (e) {} p.detachTier = null; }
     if (p.hls) { try { p.hls.destroy(); } catch (e) {} p.hls = null; }
+    if (p.embed) {   /* blank it first: a removed-but-cached frame must not keep its audio */
+      var fr = p.embed; p.embed = null;
+      try { fr.src = 'about:blank'; } catch (e) {}
+      try { fr.remove(); } catch (e) {}
+    }
     if (p.video) {
       var v = p.video; p.video = null;
       try { v.pause(); } catch (e) {}
@@ -3205,6 +3225,9 @@
     opts = opts || {};
     var stream = opts.stream || {};
     var url = stream.url || '';
+    /* no media url but a site player: preview = its chrome-less frame, glance = the full
+       one (with the site's own volume control) */
+    var embedSrc = url ? '' : ((mode === 'glance' ? (stream.embedFull || stream.embedUrl) : stream.embedUrl) || '');
     var live = opts.live === true || stream.live === true;
     var reduced = opts.reduced === true ||
       (window.matchMedia && window.matchMedia('(prefers-reduced-motion:reduce)').matches);
@@ -3246,11 +3269,14 @@
     wrap.appendChild(btns);
 
     if (mode === 'glance') {
-      wrap.appendChild(h('div', 'plr-pv-hint', 'Muted preview · 🔊 sound here · ▶ full screen · Esc to close'));
+      wrap.appendChild(h('div', 'plr-pv-hint', embedSrc
+        ? 'Live in the cam’s own player · its 🔊 is bottom-left · ▶ full screen · Esc to close'
+        : 'Muted preview · 🔊 sound here · ▶ full screen · Esc to close'));
     }
+    if (embedSrc) { wrap.classList.add('plr-pv-embedded'); muteBtn.title = 'Sound — opens the bigger player'; }
 
     var p = { key: (opts.key != null ? opts.key : null), mode: mode, wrap: wrap, scrim: scrim,
-              video: null, hls: null, timers: [], destroyed: false, stream: stream,
+              video: null, hls: null, embed: null, timers: [], destroyed: false, stream: stream,
               poster: opts.poster || '', live: live, reduced: reduced, rect: opts.rect || null,
               onWatch: (typeof opts.onWatch === 'function' ? opts.onWatch : null), keyH: null,
               muteBtn: muteBtn, origin: opts.origin || null, title: opts.title || '' };
@@ -3273,6 +3299,9 @@
     });
     muteBtn.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
+      /* a framed preview's audio lives behind the site's own volume control, which only
+         the (interactive) glance exposes — so 🔊 on such a tile means "open the glance" */
+      if (p.embed && glanceBtn) { glanceBtn.click(); return; }
       var vv = p.video; if (!vv) return;
       if (vv.muted) { pvMuteAll(); vv.muted = false; }   /* one audible preview at a time */
       else vv.muted = true;
@@ -3319,7 +3348,27 @@
 
     /* prefers-reduced-motion: honour it literally — no autoplaying video at all,
        just the still poster/first frame. Zero video, zero Hls: also zero leak. */
-    if (reduced || !url) return p;
+    if (reduced) return p;
+    if (embedSrc) {
+      /* the site's own player (Chaturbate /embed/<room>/ — frameable; plays from the
+         viewer's browser + IP with its audio). A tile preview stays silent: its frame
+         gets no autoplay delegation, so the site can only start it muted; the glance
+         frame gets autoplay and is clickable, so its own 🔊 unmutes for real. */
+      var fr = document.createElement('iframe');
+      fr.className = 'plr-pv-embed';
+      fr.setAttribute('allow', mode === 'glance' ? 'autoplay; fullscreen; encrypted-media; picture-in-picture' : 'encrypted-media');
+      fr.setAttribute('referrerpolicy', 'origin');
+      fr.title = (opts.title || 'Live') + ' — live player';
+      fr.addEventListener('load', function () {
+        /* the page loads ~1s before its stream paints — keep the poster a beat longer */
+        p.timers.push(setTimeout(function () { if (!p.destroyed && p.wrap) p.wrap.classList.add('plr-pv-playing'); }, 1200));
+      });
+      fr.src = embedSrc;
+      p.embed = fr;
+      wrap.insertBefore(fr, wrap.firstChild);
+      return p;
+    }
+    if (!url) return p;
 
     var v = document.createElement('video');
     v.muted = true; v.defaultMuted = true; v.setAttribute('muted', '');
