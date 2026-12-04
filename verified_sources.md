@@ -25,7 +25,7 @@ badge and the live-watch loop. Real sources are curated locally and never commit
 |---|---|---|---|---|
 | Big Buck Bunny | demo | https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_5MB.mp4 | https://picsum.photos/seed/hp-bbb/480/720 | mp4 placeholder |
 | Sintel 10s | ai-generated | https://test-videos.co.uk/vids/sintel/mp4/h264/720/Sintel_720_10s_5MB.mp4 | https://picsum.photos/seed/hp-sintel/480/720 | SFW placeholder in the AI lane |
-| Sintel Trailer | performer-verified | https://media.w3.org/2010/05/sintel/trailer.mp4 | https://picsum.photos/seed/hp-trailer/480/720 | SFW placeholder in the verified lane |
+| Sintel Trailer | performer-verified | https://download.blender.org/durian/trailer/sintel_trailer-720p.mp4 | https://picsum.photos/seed/hp-trailer/480/720 | SFW placeholder in the verified lane |
 | Jellyfish | performer-verified | https://test-videos.co.uk/vids/jellyfish/mp4/h264/720/Jellyfish_720_10s_5MB.mp4 | https://picsum.photos/seed/hp-jelly/480/720 | SFW placeholder in the verified lane |
 | Mux HLS test stream | demo | https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8 |  | HLS streaming |
 | Mux HLS (pts-shift) | demo | https://test-streams.mux.dev/pts_shift/master.m3u8 |  | live HLS streaming |
