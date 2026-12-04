@@ -27,7 +27,11 @@
 (function () {
   'use strict';
 
-  var WSS = ['wss://tracker.openwebtorrent.com', 'wss://tracker.webtorrent.dev', 'wss://tracker.btorrent.xyz'];
+  /* tracker.btorrent.xyz now resolves to 127.0.0.1 (dead) and tracker.fastcast.nz no longer resolves:
+     each one cost a console WebSocket error on every torrent play. DEAD also scrubs them from
+     tracker lists already saved in a viewer's settings. */
+  var WSS = ['wss://tracker.openwebtorrent.com', 'wss://tracker.webtorrent.dev'];
+  var DEAD = /tracker\.(btorrent\.xyz|fastcast\.nz)/i;
   var LS_SET = 'hp.bt.settings';
   var LS_ADD = 'hp.bt.torrents';
   var BUNDLE = '/vendor/webtorrent.min.js';
@@ -56,7 +60,11 @@
 
   function getJSON(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
   function setJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-  function settings() { var s = getJSON(LS_SET, {}); for (var k in DEFAULTS) if (!(k in s)) s[k] = DEFAULTS[k]; return s; }
+  function settings() {
+    var s = getJSON(LS_SET, {}); for (var k in DEFAULTS) if (!(k in s)) s[k] = DEFAULTS[k];
+    if (s.trackers && s.trackers.filter) s.trackers = s.trackers.filter(function (u) { return !DEAD.test(String(u)); });
+    return s;
+  }
   function saveSettings(s) { setJSON(LS_SET, s || {}); }
 
   function ensureClient() {
