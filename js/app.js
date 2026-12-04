@@ -2137,6 +2137,15 @@ function viewDetail(type, id) {
   S.detail = { type: type, id: id, meta: null, season: null, video: null };
   var seq = ++S.detailSeq;
 
+  /* registry rows (hp:<hash>) never come from an addon — continue-watching cards and
+     shared links still route them here, and asking the addons painted the raw id, an
+     "Metadata unavailable" error toast and "No streams found". Paint the row itself. */
+  if (/^hp:/.test(txt(id))) {
+    var reg = window.Registry && Registry.get(id);
+    if (reg) { paintDetail({ id: reg.id, type: "movie", name: reg.title || reg.name, poster: reg.poster || "", description: reg.description || "" }); return; }
+    if (window.Registry && Registry.ok() === null) { resetDetailSkeleton(); Registry.onChange(function () { if (seq === S.detailSeq && S.detail && S.detail.id === id) viewDetail(type, id); }); return; }
+  }
+
   var cached = metaCache.get(key(type, id));
   if (cached) paintDetail(cached);
   else resetDetailSkeleton();
@@ -2335,6 +2344,13 @@ function loadStreams(type, id, video, force) {
      force (Refresh) re-asks an addon whose stream route is benched as down */
   /* a live cam also asks the dedicated resolvers (local / runner) in parallel: a fresh
      master from them leads the list, so the detail view plays even with the addon down */
+  /* a registry row IS its stream — no addon has it */
+  var regRow = /^hp:/.test(txt(id)) && window.Registry ? Registry.get(id) : null;
+  if (regRow) {
+    renderStreams([{ url: regRow.hpUrl, name: "Registry", title: (regRow.title || regRow.name) + " · " + regRow.lane,
+      behaviorHints: { notWebReady: false } }], type, id, video);
+    return;
+  }
   var camP = /^chaturbate:/i.test(txt(id))
     ? resolveViaResolver({ id: id })["catch"](function () { return null; }) : Promise.resolve(null);
   Promise.all([camP, call(window.Addons, "streams", type, id, { quiet: true, force: !!force })]).then(function (both) {
