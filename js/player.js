@@ -3158,17 +3158,26 @@
   }
   /* tear the WHOLE pool down (view/catalog/search change) */
   function poolClear() { while (POOL.length) destroyEntry(POOL.pop()); }
-  /* ONE site player at a time. Every framed site player (Chaturbate /embed/) is a whole
-     page with its own live stream, chat socket and decoder; up to PV_MAX of them in the
-     hover pool PLUS a glance meant ~7 concurrent CB streams from one viewer — on a phone
-     that stutters the audio and then stalls everything after the first watch. So any new
-     framed player first retires every other one, pool and glance alike. Plain <video>
-     previews are untouched. */
+  /* A BUDGET of framed site players, not one. Every framed site player (Chaturbate
+     /embed/) is a whole page with its own live stream, chat socket and decoder, so the
+     old 6 hover frames + a glance (~7 CB pages) stalled a phone after the first watch.
+     The board must still play several at once, so: at most EMBED_MAX framed players
+     (4 on desktop, 2 on a touch device) counting the glance; a new one retires the
+     OLDEST hover frame first. The glance is never retired by a hover frame. Plain
+     <video> previews are untouched (they are cheap). */
+  var EMBED_MAX = (function () {
+    var coarse = false; try { coarse = matchMedia('(pointer:coarse)').matches; } catch (e) {}
+    return coarse ? 2 : 4;
+  })();
   function retireEmbeds() {
-    for (var i = POOL.length - 1; i >= 0; i--) {
-      if (POOL[i] && POOL[i].embed) { var e = POOL.splice(i, 1)[0]; destroyEntry(e); }
+    var n = (GL && GL.embed) ? 1 : 0;
+    for (var i = 0; i < POOL.length; i++) if (POOL[i] && POOL[i].embed) n++;
+    /* POOL is oldest -> newest: walk from the front, retiring hover frames until the
+       new player fits inside the budget */
+    for (var j = 0; j < POOL.length && n >= EMBED_MAX; ) {
+      if (POOL[j] && POOL[j].embed) { var e = POOL.splice(j, 1)[0]; destroyEntry(e); n--; }
+      else j++;
     }
-    if (GL && GL.embed) { var g = GL; GL = null; destroyEntry(g); }
   }
   /* stop just the glance singleton — an adopted glance hands its media BACK to the
      tile it came from (the collapse half of the expand trick); nothing is refetched. */
@@ -3371,7 +3380,7 @@
          viewer's browser + IP with its audio). A tile preview stays silent: its frame
          gets no autoplay delegation, so the site can only start it muted; the glance
          frame gets autoplay and is clickable, so its own 🔊 unmutes for real. */
-      retireEmbeds();   /* never more than one live site player on the page */
+      retireEmbeds();   /* stay inside the EMBED_MAX budget of live site players */
       var fr = document.createElement('iframe');
       fr.className = 'plr-pv-embed';
       fr.setAttribute('allow', mode === 'glance' ? 'autoplay; fullscreen; encrypted-media; picture-in-picture' : 'encrypted-media');
