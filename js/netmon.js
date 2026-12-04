@@ -45,13 +45,18 @@
     return tot > 0 ? (tot * 8) / (win / 1000) / 1e6 : 0;   /* -> Mbps */
   }
 
-  /* live latency: one lightweight same-origin HEAD, cache-busted */
+  /* live latency: one tiny same-origin GET, cache-busted.
+     NOT a HEAD: GitHub Pages (Fastly) answers HEAD with gzip headers + no body and
+     Chromium logs every one as net::ERR_ABORTED — a failed-request every 1.5s.
+     /CNAME is 14 bytes, uncompressed, always present on this deploy. Paused while
+     the tab is hidden (no point measuring, and it saves the phone radio). */
   var rtt = null, pinging = false;
   function ping() {
-    if (pinging) return;
+    if (pinging || document.hidden) return;
     pinging = true;
     var t0 = performance.now();
-    fetch(location.pathname + '?_n=' + Math.floor(t0), { method: 'HEAD', cache: 'no-store' })
+    fetch('/CNAME?_n=' + Math.floor(t0), { cache: 'no-store' })
+      .then(function (r) { return r.text(); })
       .then(function () { rtt = performance.now() - t0; })
       .catch(function () { rtt = null; })
       .then(function () { pinging = false; });
