@@ -3269,8 +3269,13 @@
     wrap.appendChild(btns);
 
     if (mode === 'glance') {
+      /* CB keeps its own mute (in its frame's storage): ONE click on its 🔊 and every room
+         after starts with sound — say so on the first visit only (app.js sets the flag once
+         this browser has clicked into a full CB frame) */
+      var cbOnce = false; try { cbOnce = localStorage.getItem('hp.cb.frameTouched') !== '1'; } catch (e) {}
       wrap.appendChild(h('div', 'plr-pv-hint', embedSrc
-        ? 'Live in the cam’s own player · its 🔊 is bottom-left · ▶ full screen · Esc to close'
+        ? (cbOnce ? 'Tap the cam’s 🔊 (bottom-left) once — every room after starts with sound'
+                  : 'Live · ▶ full screen · Esc to close')
         : 'Muted preview · 🔊 sound here · ▶ full screen · Esc to close'));
     }
     if (embedSrc) { wrap.classList.add('plr-pv-embedded'); muteBtn.title = 'Sound — opens the bigger player'; }

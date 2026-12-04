@@ -722,6 +722,8 @@ function onWallSelect(a) {
        into the player: instant, and the feed is never refetched */
     var tKey = txt(it.id), tr = (window.Player && Player.adoptPreview) ? Player.adoptPreview(tKey) : null;
     if (tr && tr.url) { watchResolved({ url: tr.url, hls: true, live: true, meta: addonMeta(it, it.meta) }, tr, it); return; }
+    /* no fast master possible -> CB's own player NOW, inside this click's gesture */
+    if (!cbFastHls() && !cbDefinitive(cbRoom(it)) && watchEmbed(it)) return;
     /* the dedicated resolvers answer in ~0.3-2s; only the addon leg can hang (its dead
        route costs 2x8s before the breaker trips) — so a click waits at most CB_CLICK_WAIT
        before handing the room to CB's own player instead of a spinner */
@@ -749,6 +751,26 @@ function onWallExpand(a) {
   var tKey = txt(it.id);
   var id = it.mid || (it.meta && it.meta.id) || it.id;
   var type = it.type || (it.meta && it.meta.type) || S.type || "movie";
+  /* SYNCHRONOUS glance, inside the tap's own gesture: a pooled HLS preview is adopted
+     (Player.expand pulls it out of the pool); otherwise — no fast master possible — CB's
+     FULL player opens right now, no 2.5s wait. Offline/private rooms keep the detail path. */
+  if (window.Player && typeof Player.expand === "function" && !cbDefinitive(cbRoom(it)) &&
+      ((Player.previewHas && Player.previewHas(tKey)) || !cbFastHls())) {
+    var onW = function (t) {
+      if (t && t.url) watchResolved({ url: t.url, hls: true, live: true, meta: addonMeta(it, it.meta) }, t, it);
+      else watchEmbed(it);
+    };
+    /* a playing HLS hover preview is adopted as-is (null for a framed one, which retires) */
+    var tr = Player.adoptPreview ? Player.adoptPreview(tKey) : null;
+    if (tr && tr.url) {
+      Player.expand({ stream: { url: tr.url, live: true, hls: true }, live: true, adopt: tr, onWatch: onW });
+    } else {
+      var er = cbEmbedRes(it);
+      Player.expand({ stream: { embedUrl: er.embedUrl, embedFull: er.embedFull, live: true },
+                      live: true, poster: er.poster || "", title: er.title || "", onWatch: onW });
+    }
+    return;
+  }
   resolveLiveShared(it).then(function (res) {   /* reuses the hover-time resolve when <8s old */
     if (!window.Player || typeof Player.expand !== "function") { if (res && res.url) watchResolved(res, null, it); return; }
     if (res && res.url) {
@@ -1170,6 +1192,32 @@ function cbEmbedRes(item) {
            poster: liveThumbOf(item) || "https://thumb.live.mmcdn.com/riw/" + enc(room) + ".jpg",
            title: (m && (m.name || m.title)) || room, source: "embed", meta: addonMeta(item, m) };
 }
+/* CB keeps its mute state in ITS OWN (partitioned) localStorage — videoControls.isMuted,
+   default true; ONE click on its 🔊 flips it for every later CB frame on this site
+   (measured 2026-12-04). We can't read that cross-origin, so we track the only thing we
+   can see: has this browser ever interacted with a full CB frame (its 🔊 lives there)?
+   Once yes, a CB hover frame could start AUDIBLE — so hover falls back to the live thumb.
+   Hover previews must NEVER be audible. */
+var CB_TOUCHED = "hp.cb.frameTouched";
+function cbTouched() { try { return localStorage.getItem(CB_TOUCHED) === "1"; } catch (e) { return true; } }
+window.addEventListener("blur", function () {
+  /* a click INTO a cross-origin frame blurs our window and focuses that iframe */
+  setTimeout(function () {
+    var a = document.activeElement;
+    if (a && a.tagName === "IFRAME" && /chaturbate\.com\/embed\//.test(a.src || "") && !/embed_video_only/.test(a.src || "")) {
+      try { localStorage.setItem(CB_TOUCHED, "1"); } catch (e) {}
+    }
+  }, 0);
+});
+/* can a fresh in-page HLS master arrive fast? only via the opted-in local resolver or a
+   known runner — for everyone else the addon is the sole HLS source (and has been dead),
+   so a tap opens CB's own player SYNCHRONOUSLY, inside the tap's user gesture */
+function cbFastHls() {
+  var local = localResolverAllowed() && (resolverHealth.at === 0 || resolverHealth.up);   /* unprobed = maybe */
+  var runner = Date.now() >= CB_RUNNER.benchUntil &&
+               !!(window.HPRunner && HPRunner.cachedBase && HPRunner.cachedBase());
+  return local || runner;
+}
 function watchEmbed(item) {
   var room = cbRoom(item);
   if (!room || !window.Player) return false;
@@ -1370,6 +1418,9 @@ function startPreviewFor(item, idx, token) {
   resolvePreviewCached(item).then(function (res) {
     if (token !== PVM.token || PVM.hoverIdx !== idx) return;   /* moved away mid-resolve */
     if (!res || !(res.url || res.embedUrl)) return;            /* external-only: leave tile as-is */
+    /* NEVER an audible hover: once this browser has touched a full CB player its frames may
+       start unmuted — the tile keeps its live thumbnail instead of a framed player */
+    if (!res.url && res.embedUrl && cbTouched()) return;
     if (!window.Player || typeof window.Player.preview !== "function") return;
     var r2 = tileRect(idx) || rect;
     PVM.pool.set(item.id, { idx: idx });
