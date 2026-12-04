@@ -378,6 +378,8 @@ img { display: block; max-width: 100%; }
   .layoutbar { top: 8px; right: 8px; left: auto; }
   .lb-btn { min-height: 40px; padding: 0 11px; font-size: 13px; }
 }
+/* landscape phones are wider than 640px but still finger-driven */
+@media (pointer: coarse) { .lb-btn { min-height: 40px; } }
 
 /* fallback DOM grid (used only when the wall engine is unavailable) ------- */
 .grid {
