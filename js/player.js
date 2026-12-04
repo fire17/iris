@@ -149,6 +149,8 @@
     '.plr-btn,.plr-x{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;',
     'color:#cfd8e3;flex:0 0 auto;transition:background .16s var(--e4),color .16s var(--e4),transform .16s var(--e4)}',
     '.plr-btn:hover,.plr-x:hover{background:rgba(255,255,255,.11);color:#fff}',
+    /* finger targets: 34px misses on a phone — 44px on coarse pointers, glyph unchanged */
+    '@media (pointer:coarse){.plr-btn,.plr-x{width:44px;height:44px}.plr-root .plr-a{min-height:44px}.plr-mrow .plr-btn{width:40px;height:40px}}',
     '.plr-btn:active,.plr-x:active{transform:scale(.9);background:rgba(255,255,255,.17)}',
     '.plr-btn.plr-on{color:var(--acc)}',
     '.plr-btn.plr-on:hover{background:rgba(var(--accRGB),.16);color:var(--accHi)}',

@@ -20,7 +20,14 @@
     txt = document.createElement('span');
     txt.textContent = 'net…';
     el.appendChild(dot); el.appendChild(txt);
-    document.body.appendChild(el);
+    /* In the topbar's own flex row, not floating over it: fixed at top-centre it was
+       painted over the search field (desktop) and the Engine pill (landscape phone). */
+    var bar = document.getElementById('topbar'), anchor = document.getElementById('enginestat');
+    if (bar && anchor && anchor.parentNode === bar) {
+      el.style.position = 'static'; el.style.transform = 'none'; el.style.flex = '0 0 auto';
+      el.style.marginRight = '2px';
+      bar.insertBefore(el, anchor);
+    } else document.body.appendChild(el);
     setTimeout(function () { if (el) el.style.opacity = '.82'; }, 300);
   }
 
