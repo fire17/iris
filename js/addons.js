@@ -815,23 +815,25 @@
     'https://torrentio.strem.fun/manifest.json',
     'https://chaturbate.stremio.homes/f/manifest.json'
   ];
-  (function seedDefaults() {
+  /* `ready` WAITS for the first-run seed. Before, the seed ran beside `ready` and only
+     home was rebuilt when it landed, so a first visit straight to #board (a shared
+     link) painted Cinemeta only — no Chaturbate tab until a manual reload. Each seed
+     add is capped so one slow addon can never hold the first paint hostage. */
+  var installedAtBoot = installed.length;
+  var seedP = (function seedDefaults() {
     var s = safeStorage();
-    if (!s) return;
-    try { if (s.getItem(SEED_KEY)) return; s.setItem(SEED_KEY, '1'); } catch (e) { return; }
-    Promise.all(SEED.map(add)).then(function (ms) {
-      /* first-ever seed: if the user is sitting on home already, rebuild it so the
-         new rows appear without a manual refresh */
-      if (ms.filter(Boolean).length && (!location.hash || /^#(home)?$/.test(location.hash))) {
-        try { window.dispatchEvent(new Event('hashchange')); } catch (e) {}
-      }
-    });
+    if (!s) return Promise.resolve();
+    try { if (s.getItem(SEED_KEY)) return Promise.resolve(); s.setItem(SEED_KEY, '1'); } catch (e) { return Promise.resolve(); }
+    var capped = function (u) {
+      return Promise.race([add(u), new Promise(function (r) { setTimeout(function () { r(null); }, 6000); })])
+        ['catch'](function () { return null; });
+    };
+    return Promise.all(SEED.map(capped));
   })();
 
-  var ready = (function () {
-    if (installed.length) return Promise.resolve(list());
-    return add(CINEMETA_URL).then(function () { return list(); });
-  })();
+  var ready = (installedAtBoot ? Promise.resolve() : add(CINEMETA_URL)['catch'](function () {}))
+    .then(function () { return seedP; })
+    .then(function () { return list(); });
 
   // ---------------------------------------------------------------- export --
 
