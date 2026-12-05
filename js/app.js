@@ -2022,7 +2022,12 @@ function updateCount() {
 
 function loadCatalog(cat, reset) {
   if (!cat) return;
-  if (reset) { S.items = []; S.skip = 0; S.exhausted = false; setWallItems([], false); stage("loading"); }
+  /* a reset must also drop any page still in flight for the OLD catalog. Before, a
+     switch while the previous catalog was loading hit `S.loading` and returned here,
+     and the old page's reply was then discarded by the token check below — so the
+     new catalog never loaded at all: skeleton forever, wall hidden, 0 items (seen
+     live 2026-12-05 switching to the Chaturbate tab during the first Cinemeta load). */
+  if (reset) { S.items = []; S.skip = 0; S.exhausted = false; S.loading = false; setWallItems([], false); stage("loading"); }
   if (S.loading || S.exhausted) return;
   S.loading = true;
   updateCount();
@@ -2034,9 +2039,10 @@ function loadCatalog(cat, reset) {
   var token = catToken(cat) + "|" + JSON.stringify(BOARD.filters);
 
   call(window.Addons, "catalog", cat.addonId, cat.type, cat.id, extra).then(function (res) {
-    S.loading = false;
-    /* the user may have switched catalogs or filters mid-flight */
+    /* the user may have switched catalogs or filters mid-flight: a stale reply must
+       not clear the NEW catalog's in-flight flag either */
     if (!S.cat || (catToken(S.cat) + "|" + JSON.stringify(BOARD.filters)) !== token) return;
+    S.loading = false;
 
     var page = arr(res).map(function (m) { return normalize(m, cat.type); }).filter(Boolean);
     var seen = {};
