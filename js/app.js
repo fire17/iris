@@ -1418,9 +1418,11 @@ function startPreviewFor(item, idx, token) {
   resolvePreviewCached(item).then(function (res) {
     if (token !== PVM.token || PVM.hoverIdx !== idx) return;   /* moved away mid-resolve */
     if (!res || !(res.url || res.embedUrl)) return;            /* external-only: leave tile as-is */
-    /* NEVER an audible hover: once this browser has touched a full CB player its frames may
-       start unmuted — the tile keeps its live thumbnail instead of a framed player */
-    if (!res.url && res.embedUrl && cbTouched()) return;
+    /* (removed 2026-12-05) a "touched a CB frame" flag used to switch hover frames OFF for
+       good after any click into a full CB player — which left a returning viewer's board with
+       no live tiles at all. Measured live: CB's embed cannot be unmuted from our page (its mute
+       control is zero-size, no URL/postMessage override) and hover frames get no autoplay
+       delegation, so a hover frame stays silent without the flag. */
     if (!window.Player || typeof window.Player.preview !== "function") return;
     var r2 = tileRect(idx) || rect;
     PVM.pool.set(item.id, { idx: idx });

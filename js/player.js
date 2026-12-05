@@ -3068,7 +3068,12 @@
      (front = oldest = first evicted). GLANCE stays a SEPARATE singleton (GL) on
      the same .plr-pv-wrap surface. Leak invariant: DOM .plr-pv-wrap video count
      never exceeds POOL.length (<= PV_MAX) + at most one glance. */
-  var PV_MAX = 6;
+  /* 12 = measured 2026-12-05: 12 concurrent CB video-only frames played 12/12 at real time,
+     0 dropped frames, 202 MB; 16 dropped to 6/16 smooth. Touch devices keep a lower cap. */
+  var PV_MAX = (function () {
+    var coarse = false; try { coarse = matchMedia('(pointer:coarse)').matches; } catch (e) {}
+    return coarse ? 6 : 12;
+  })();
   var POOL = [];
   var hotKey = null;   /* desktop: which pool card currently shows its buttons */        /* [entry] oldest -> newest; each entry pins one tile */
   var GL = null;        /* the glance singleton, independent of the pool */
@@ -3167,7 +3172,7 @@
      <video> previews are untouched (they are cheap). */
   var EMBED_MAX = (function () {
     var coarse = false; try { coarse = matchMedia('(pointer:coarse)').matches; } catch (e) {}
-    return coarse ? 2 : 4;
+    return coarse ? 4 : 12;   /* measured cap, see PV_MAX */
   })();
   function retireEmbeds() {
     var n = (GL && GL.embed) ? 1 : 0;
