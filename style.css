@@ -374,6 +374,11 @@ img { display: block; max-width: 100%; }
 }
 .lb-btn:hover { color: var(--fg); background: rgba(255,255,255,.06); }
 .lb-btn.on { background: var(--acc, #f5387b); color: #fff; }
+/* the auto-live toggle sits apart from the view tabs and reads as a switch */
+.lb-btn.lb-live { margin-left: 6px; border: 1px solid var(--line); }
+.lb-btn.lb-live::before { content: "\25CF"; margin-right: 5px; color: #6b6b72; font-size: 9px; vertical-align: 1px; }
+.lb-btn.lb-live.on { border-color: transparent; }
+.lb-btn.lb-live.on::before { color: #fff; }
 @media (max-width: 640px) {
   .layoutbar { top: 8px; right: 8px; left: auto; }
   .lb-btn { min-height: 40px; padding: 0 11px; font-size: 13px; }

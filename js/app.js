@@ -655,6 +655,55 @@ function initWall() {
    and the pick is remembered per device. */
 var LAYOUT_KEY = "hp.wall.layout";
 var LAYOUT_LABELS = { wall: "Wall", hero: "Hero", spiral: "Spiral", catalogRows: "Catalog" };
+
+/* ---- auto-live: keep the gaze-nearest live tiles playing --------------------- */
+var AUTO_LIVE_KEY = "hp.board.autoLive";
+var AUTO_LIVE = { on: false, timer: 0, btn: null, inflight: 0 };
+function autoLiveSet(on) {
+  AUTO_LIVE.on = !!on;
+  try { localStorage.setItem(AUTO_LIVE_KEY, on ? "1" : "0"); } catch (e) {}
+  if (AUTO_LIVE.btn) {
+    AUTO_LIVE.btn.className = "lb-btn lb-live" + (on ? " on" : "");
+    AUTO_LIVE.btn.setAttribute("aria-pressed", String(!!on));
+  }
+  clearInterval(AUTO_LIVE.timer); AUTO_LIVE.timer = 0;
+  if (on) { AUTO_LIVE.timer = setInterval(autoLiveTick, 1500); autoLiveTick(); }
+}
+function autoLiveCap() {
+  var st = (window.Player && Player.inlineStats) ? Player.inlineStats() : null;
+  return (st && st.max) || 6;
+}
+/* one tick: rank on-screen live-capable tiles by distance from the view centre and start
+   the nearest one that is not already playing — ONE start per tick, so a phone never gets
+   a burst of a dozen page loads at once (12 at once in one burst failed in testing) */
+function autoLiveTick() {
+  if (!AUTO_LIVE.on || S.view !== "board" || S.wallMode !== "canvas" || !S.wall) return;
+  if (document.hidden) return;
+  if (window.Player && Player.isOpen && Player.isOpen()) return;
+  if (AUTO_LIVE.inflight > 0) return;
+  var list = S.wallList || [], vw = innerWidth, vh = innerHeight, cx = vw / 2, cy = vh / 2;
+  var have = (window.Player && Player.previewKeys) ? Player.previewKeys() : [];
+  if (have.length >= autoLiveCap()) return;
+  var playing = {}; for (var k = 0; k < have.length; k++) playing[have[k]] = 1;
+  var best = -1, bestD = 1e18;
+  for (var i = 0; i < list.length; i++) {
+    var it = list[i];
+    if (!it || playing[it.id] || !isLiveItem(it)) continue;
+    var r = tileRect(i);
+    if (!r || r.width < 40) continue;
+    if (r.left + r.width < 0 || r.top + r.height < 0 || r.left > vw || r.top > vh) continue;
+    var dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy, d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  if (best < 0) return;
+  AUTO_LIVE.inflight++;
+  startPreviewFor(list[best], best, PVM.token, true);
+  setTimeout(function () { AUTO_LIVE.inflight = Math.max(0, AUTO_LIVE.inflight - 1); }, 1200);
+}
+function isLiveItem(it) {
+  return !!(cbRoom(it) || (it.meta && it.meta.live) || it.live);
+}
+
 function layoutBarInit() {
   if (!S.wall || !D.wall || document.getElementById("layoutbar")) return;
   var stage = D.wall.parentElement;
@@ -693,7 +742,23 @@ function layoutBarInit() {
     sync(st.name);
     try { localStorage.setItem(LAYOUT_KEY, st.name); } catch (err) {}
   });
+  /* the AUTO-LIVE toggle (Tami, 2026-12-05): off by default — a tile plays live only when
+     he marks it (hover / long-press). On: the tiles nearest the centre of his view play
+     live on their own, up to the Player's measured cap, and the set follows the camera. */
+  var live = el("button", "lb-btn lb-live", "Live 12");
+  live.type = "button";
+  live.title = "Auto-play the live tiles nearest the centre of your view";
+  live.setAttribute("aria-pressed", "false");
+  live.addEventListener("click", function (e) {
+    e.stopPropagation();
+    autoLiveSet(!AUTO_LIVE.on);
+  });
+  AUTO_LIVE.btn = live;
+  bar.appendChild(live);
   stage.appendChild(bar);
+  var autoSaved = false;
+  try { autoSaved = localStorage.getItem(AUTO_LIVE_KEY) === "1"; } catch (e) {}
+  autoLiveSet(autoSaved);
   var saved = "";
   try { saved = localStorage.getItem(LAYOUT_KEY) || ""; } catch (e) {}
   if (saved && btns[saved] && saved !== "wall") { try { S.wall.layout(saved); } catch (e) {} }
@@ -1404,7 +1469,7 @@ function primeHover(item) {
     if (ih) HPRunner.prime(String(ih).toLowerCase().slice(0, 40), null);
   } catch (e) {}
 }
-function startPreviewFor(item, idx, token) {
+function startPreviewFor(item, idx, token, auto) {
   var rect = tileRect(idx);
   if (!rect) return;
   /* raced into the pool already (a re-hover landed first) -> reposition only */
@@ -1416,7 +1481,9 @@ function startPreviewFor(item, idx, token) {
     return;
   }
   resolvePreviewCached(item).then(function (res) {
-    if (token !== PVM.token || PVM.hoverIdx !== idx) return;   /* moved away mid-resolve */
+    /* moved away mid-resolve — except an auto-live start, which the mouse must not cancel */
+    if (!auto && (token !== PVM.token || PVM.hoverIdx !== idx)) return;
+    if (auto && !AUTO_LIVE.on) return;
     if (!res || !(res.url || res.embedUrl)) return;            /* external-only: leave tile as-is */
     /* (removed 2026-12-05) a "touched a CB frame" flag used to switch hover frames OFF for
        good after any click into a full CB player — which left a returning viewer's board with
