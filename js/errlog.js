@@ -69,7 +69,11 @@
       if (!r.ok && r.status >= 400 && !IGNORE.test(url)) push('http', 'HTTP ' + r.status, url.slice(0, 300));
       return r;
     }, function (e) {
-      if (!IGNORE.test(url)) push('fetch', (e && e.message) || 'network failure', url.slice(0, 300));
+      /* a fetch WE aborted on purpose (a time cap, a superseded hover, a closed view) is
+         not a failure — only real network errors count. Before, every capped CB stream
+         lookup (the dead addon route, cut at 2.5 s by design) lit the red error badge. */
+      var aborted = e && (e.name === 'AbortError' || /aborted/i.test(String(e.message || '')));
+      if (!aborted && !IGNORE.test(url)) push('fetch', (e && e.message) || 'network failure', url.slice(0, 300));
       throw e;
     });
   };

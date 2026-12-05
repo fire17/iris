@@ -3294,10 +3294,13 @@
          after starts with sound — say so on the first visit only (app.js sets the flag once
          this browser has clicked into a full CB frame) */
       var cbOnce = false; try { cbOnce = localStorage.getItem('hp.cb.frameTouched') !== '1'; } catch (e) {}
+      /* CB's own volume control (video.js .vjs-mute-control) sits in a control bar that its
+         embed keeps at opacity 0 / zero size — measured live 2026-12-05 — so there is no 🔊
+         of THEIRS to point at. The honest route to sound is our ▶ (full screen). */
       wrap.appendChild(h('div', 'plr-pv-hint', embedSrc
-        ? (cbOnce ? 'Tap the cam’s 🔊 (bottom-left) once — every room after starts with sound'
-                  : 'Live · ▶ full screen · Esc to close')
+        ? 'Live · ▶ full screen · Esc to close'
         : 'Muted preview · 🔊 sound here · ▶ full screen · Esc to close'));
+      void cbOnce;
     }
     if (embedSrc) { wrap.classList.add('plr-pv-embedded'); muteBtn.title = 'Sound — opens the bigger player'; }
 
